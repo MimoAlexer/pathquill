@@ -1,0 +1,6 @@
+/build/
+/pathquill
+__pycache__/
+*.pyc
+*.ndjson
+/dist/

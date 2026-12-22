@@ -1,0 +1,299 @@
+.TH PATHQUILL 1 "2026-12-19" "Pathquill" "User Commands"
+.SH NAME
+pathquill \- record, compare and watch local directory inventories
+.SH SYNOPSIS
+.B pathquill
+.I command
+.RI [ options ]
+.RI [ files ...]
+.br
+.B pathquill help
+.RI [ command ]
+.br
+.B pathquill
+.I command
+.B \-\-help
+.br
+.B pathquill \-\-version
+.SH DESCRIPTION
+.B pathquill
+runs offline on Linux.
+A snapshot records root labels, relative paths, entry kinds, permission
+bits, regular file sizes and SHA-256 digests, and symbolic link targets.
+Snapshots and deltas contain metadata only.
+Keep a separate backup of file contents.
+.PP
+Use
+.B pathquill help
+.I command
+for all options, valid combinations and examples for a command.
+.SH COMMANDS
+.SS Live directories
+.TP
+.BI "snapshot \-\-root " name=dir
+Record one or more explicitly named trees.
+.TP
+.BI "check " snapshot " \-\-root " name=dir
+Compare a saved inventory with a fresh scan.
+Supply every saved label, even when reporting only a subset.
+.TP
+.BI "compare \-\-left " name=dir " \-\-right " name=dir
+Scan two sets of matching labels in sequence and report changes.
+.TP
+.BI "watch \-\-root " name=dir
+Poll named roots and report changes after a quiet period.
+.SS Saved inventories and rules
+.TP
+.BI "diff " before " " after
+Compare two snapshots with the same labels and capture rules.
+.TP
+.BI "growth " before " " after
+Show nonzero changes in logical regular file bytes by directory.
+.TP
+.BI "history " snapshot " " snapshot " ..."
+Show edits across consecutive observations, including those later undone.
+Use
+.B \-\-transitions \-\-order step
+for individual edits in chronological order.
+.TP
+.BI "inspect " snapshot
+List entries, rank files or summarize a saved inventory.
+.TP
+.BI "duplicates " snapshot
+Find regular files with the same size and digest across selected paths.
+Empty files are omitted unless the minimum size is set to zero.
+.TP
+.BI "links " snapshot
+Check link targets against the captured inventory without opening them.
+.TP
+.BI "compose " snapshot " ..."
+Combine, select or rename roots with matching capture rules.
+.TP
+.BI "explain " path " ..."
+Test capture patterns against relative names without opening those paths.
+.SS Metadata chains
+.TP
+.BI "delta " before " " after
+Encode the edits needed to advance one inventory to another.
+.TP
+.BI "verify " snapshot " [" delta " ...]"
+Check integrity and validate each intermediate state.
+.TP
+.BI "replay " base " " delta " ..."
+Reconstruct a snapshot from a base and ordered deltas.
+.TP
+.BI "squash " base " " delta " ..."
+Produce a single endpoint delta.
+.B \-\-reverse
+swaps its source and target.
+.TP
+.BI "seal \-\-recording " dir
+Verify a recording and emit a reference for later comparison with
+.BR \-\-expect\-seal .
+Store the seal separately.
+Checksums cannot establish who created an inventory.
+.SH SCOPE AND FILTERS
+Repeat
+.B \-\-root
+to capture multiple trees.
+Use distinct labels of 1 to 64 ASCII letters, digits, dots, underscores
+or hyphens.
+The labels consisting of one or two dots are reserved.
+Root and saved input paths must have no symbolic link components.
+The scanner records symlinks inside roots without following them
+and refuses nested mount crossings.
+Scans require Linux
+.BR openat2 (2).
+Files can change during a scan.
+Polling may miss short-lived changes.
+.PP
+Quote glob patterns to keep the shell from expanding them.
+Patterns are case sensitive and relative to each root.
+Within a component,
+.B *
+matches any byte sequence and
+.B ?
+matches one byte.
+A complete
+.B **
+component matches zero or more components, including hidden names.
+Repeat
+.B \-\-include
+to combine patterns.
+.B \-\-exclude
+takes precedence and excludes matching subtrees.
+Use
+.BR \-\-label ,
+.B \-\-only
+and
+.B \-\-omit
+to restrict reports while preserving the capture.
+.PP
+On change reports, including
+.BR "history \-\-transitions" ,
+.BI "\-\-kind " kind
+matches either endpoint.
+Repeat it to accept any of
+.BR file ,
+.BR dir ,
+.BR symlink ,
+.BR fifo ,
+.BR socket ,
+.B block
+or
+.BR char .
+Combine with
+.B \-\-event replaced
+to detect changes of type.
+With
+.BR inspect ,
+the kind applies to the saved entry.
+.PP
+.B inspect \-\-summary \-\-depth
+.I n
+counts each selected entry once under the first
+.I n
+components of its parent path.
+Shorter parents stay intact.
+Depth ranges from 0 to 512.
+A dot represents the root.
+Empty groups are omitted.
+.BI "\-\-largest " n
+ranks groups by logical regular file bytes.
+Each hard-linked name counts separately.
+.SH WATCHING
+A fresh watch takes a silent baseline.
+The default polling interval is 500 ms and the quiet period is 250 ms.
+.BI "\-\-from " snapshot
+resumes a saved state using its capture rules.
+The first scan can then report changes.
+.B \-\-wait\-settled
+on resume stops at the first poll with no pending edits.
+Combined with
+.B \-\-until\-change
+or
+.BR \-\-max\-events ,
+it waits for the selected event threshold and then for every pending
+path, including hidden paths, to settle or revert.
+These combinations also work on a fresh watch.
+.B \-\-scans
+and
+.B \-\-duration\-ms
+still bound polling.
+.PP
+.BI "\-\-checkpoint " new
+saves the full settled inventory.
+Pending paths prevent a checkpoint.
+.BI "\-\-record\-steps " dir
+instead writes a base and numbered deltas to an existing empty directory.
+Use
+.BI "\-\-recording " dir
+on supported commands to read a completed recording.
+.BI "\-\-through\-scan " n
+selects the last saved state at or before poll
+.IR n .
+Zero selects the base.
+.SH LIMITS
+.BR \-\-limit\-entries ,
+.B \-\-limit\-bytes
+and
+.B \-\-limit\-file\-bytes
+cap captured paths, total logical file bytes and individual file bytes
+per scan.
+On a watch,
+.B \-\-limit\-pending
+and
+.B \-\-limit\-settled
+cap waiting and newly settled paths per poll before report filtering.
+These limits accept zero.
+Exceeding a limit fails the operation.
+Earlier completed recording steps remain available.
+.PP
+.BI "\-\-jobs " n
+selects 1 to 32 hashing workers.
+On supported commands,
+.BI "\-\-chunk\-entries " n
+sorts batches of 1 to 1000000 rows using private files.
+It requires a new output file and a filesystem with
+.B O_TMPFILE
+support.
+.SH OUTPUT
+Standard output uses UTF-8 newline-delimited JSON (NDJSON).
+Each line holds one object.
+Non-UTF-8 paths use a null path and a hexadecimal
+.B path_hex
+field.
+Diagnostics and optional
+.B \-\-stats
+or
+.B \-\-debounce\-stats
+records go to standard error.
+.PP
+Where supported,
+.BI "\-\-output " new
+creates a new mode 0600 file atomically in an existing directory.
+Keep output, checkpoints and shell redirections outside all live roots
+and input recordings.
+A shell can truncate redirected files before Pathquill starts.
+Snapshots can reveal private names and absolute link targets.
+.SH EXIT STATUS
+.TP
+.B 0
+Success, with no finding when a status check was requested.
+.TP
+.B 1
+The
+.B check
+command found selected changes, or a command with
+.B \-\-check
+found a match.
+For
+.B links
+this means a selected unresolved link.
+For
+.B explain
+it means an omitted path.
+.TP
+.B 2
+Invalid arguments or data, an exceeded limit or an I/O error.
+.SH EXAMPLES
+Each example creates a fresh temporary directory, prints its name
+and leaves the generated files there for inspection.
+.SS Detect a guide replaced by a symbolic link
+The guide text stays the same.
+The report shows the change of type at current.txt.
+.PP
+.nf
+(
+  set \-e
+  d=$(mktemp \-d /tmp/pathquill.XXXXXXXX) || exit 1
+  cd "$d" || exit 1
+  pwd
+  mkdir old new
+  printf "Guide\en" >old/current.txt
+  printf "Guide\en" >new/guide.txt
+  ln \-s guide.txt new/current.txt
+  pathquill compare \-\-left docs=old \-\-right docs=new \e
+    \-\-kind symlink \-\-event replaced
+)
+.fi
+.SS Save a settled build and find its largest directory
+The resumed watch checks one poll and accepts the new file immediately.
+The largest group is assets with six bytes.
+.PP
+.nf
+(
+  set \-e
+  d=$(mktemp \-d /tmp/pathquill.XXXXXXXX) || exit 1
+  cd "$d" || exit 1
+  pwd
+  mkdir \-p build/assets
+  pathquill snapshot \-\-root app=build \-\-output base.pq
+  printf "Ready\en" >build/assets/status.txt
+  pathquill watch \-\-root app=build \-\-from base.pq \e
+    \-\-debounce\-ms 0 \-\-scans 1 \-\-wait\-settled \e
+    \-\-checkpoint release.pq
+  pathquill inspect release.pq \-\-summary \-\-depth 1 \e
+    \-\-largest 1
+)
+.fi
